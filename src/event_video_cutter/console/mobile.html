@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-app="mobile">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<title>Event Video Cutter 手機控制台</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:#0b0d10; --surface:#14171c; --surface-2:#191d24; --surface-3:#1e232b;
+    --line:#262c35; --line-soft:#1e232b;
+    --text:#e9edf3; --muted:#9aa4b3; --faint:#7a8593;
+    --amber:#e3a14a; --amber-dim:#2a2113;
+    --blue:#5f9bd6; --teal:#45c4b0; --green:#66bd6f; --red:#e0635a;
+    --ui:"Archivo","Noto Sans TC",system-ui,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,monospace;
+    --navh:58px; --toph:54px;
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; }
+  body { font-family:var(--ui); color:var(--text); background:var(--bg);
+    -webkit-font-smoothing:antialiased; overflow:hidden; }
+  a { color:inherit; text-decoration:none; }
+  button { font-family:inherit; }
+
+  /* top bar */
+  .top { position:fixed; top:0; left:0; right:0; z-index:30;
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding:calc(11px + env(safe-area-inset-top)) 16px 11px; border-bottom:1px solid var(--line); background:rgba(11,13,16,.92); }
+  .top .title { font-weight:800; font-size:15px; letter-spacing:.1em; text-transform:uppercase; }
+  .top .sub { font-size:10px; color:var(--muted); }
+  .cloud { display:flex; align-items:center; gap:7px; font-family:var(--mono); font-size:11px; color:var(--muted); padding:5px 10px; border:1px solid var(--line); border-radius:999px; }
+  .dot { width:7px; height:7px; border-radius:50%; flex:none; }
+  .dot.ok { background:var(--teal); } .dot.off { background:var(--faint); }
+
+  /* screen stack */
+  .scr { position:fixed; left:0; right:0; top:calc(var(--toph) + env(safe-area-inset-top)); bottom:calc(var(--navh) + env(safe-area-inset-bottom)); overflow-y:auto; -webkit-overflow-scrolling:touch; display:none; }
+  .scr.on { display:block; }
+  .scr-body { padding:12px 14px calc(20px + env(safe-area-inset-bottom)); }
+
+  /* bottom nav */
+  .nav { position:fixed; left:0; right:0; bottom:0; height:calc(var(--navh) + env(safe-area-inset-bottom)); display:flex;
+    border-top:1px solid var(--line); background:rgba(11,13,16,.96);
+    padding-bottom:env(safe-area-inset-bottom); }
+  .nav button { flex:1; min-height:44px; border:none; background:none; color:var(--muted); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-size:10px; }
+  .nav button .ic { font-size:20px; line-height:1; }
+  .nav button.on { color:var(--amber); }
+
+  /* buttons */
+  .btn { font-weight:600; font-size:14px; border-radius:9px; padding:12px 15px; min-height:44px;
+    border:1px solid var(--line); background:var(--surface-2); color:var(--text); display:inline-flex; align-items:center; justify-content:center; gap:7px; }
+  .btn:active { transform:translateY(1px); }
+  .btn:disabled { opacity:.5; }
+  .btn.primary { background:var(--amber); color:#1a1206; border-color:transparent; font-weight:700; }
+  .btn.link { background:transparent; color:var(--blue); }
+  .btn.danger { color:var(--red); background:transparent; }
+  .btn.block { width:100%; }
+  .btn.sm { font-size:12.5px; padding:8px 11px; min-height:40px; }
+
+  /* sheet */
+  .scrim { position:fixed; inset:0; background:rgba(5,7,9,.6); z-index:40; display:none; }
+  .scrim.on { display:block; }
+  .sheet { position:fixed; left:0; right:0; bottom:0; z-index:41; background:var(--surface);
+    border-top:1px solid var(--line); border-radius:16px 16px 0 0; max-height:92vh; display:none;
+    flex-direction:column; transform:translateY(100%); transition:transform .22s ease; }
+  .sheet.on { display:flex; transform:translateY(0); }
+  .sheet-grab { width:36px; height:4px; border-radius:2px; background:var(--line); margin:9px auto 4px; flex:none; }
+  .sheet-head { display:flex; align-items:center; justify-content:space-between; padding:6px 18px 12px; flex:none; }
+  .sheet-head h3 { margin:0; font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
+  .sheet-body { padding:0 18px calc(18px + env(safe-area-inset-bottom)); overflow-y:auto; }
+  .x { border:none; background:none; color:var(--muted); font-size:24px; line-height:1; padding:6px; min-width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; }
+
+  /* form */
+  .field { display:flex; flex-direction:column; gap:6px; margin-bottom:15px; }
+  .field label { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+  .field .hint { text-transform:none; letter-spacing:0; color:var(--faint); font-size:11px; line-height:1.5; }
+  input,textarea,select { font-family:var(--mono); font-size:15px; color:var(--text); background:var(--bg);
+    border:1px solid var(--line); border-radius:9px; padding:11px 12px; outline:none; width:100%; }
+  select { font-family:var(--ui); }
+  input:focus,textarea:focus,select:focus { border-color:var(--amber); }
+  textarea { resize:vertical; line-height:1.6; }
+
+  /* badge / status dot */
+  .badge { display:inline-flex; align-items:center; gap:6px; font-size:11.5px; font-weight:600; padding:5px 11px; border-radius:999px; border:1px solid var(--line); white-space:nowrap; }
+  .badge .bd { width:7px; height:7px; border-radius:50%; background:var(--faint); }
+  .badge.ready { color:var(--blue); border-color:rgba(95,155,214,.4);} .badge.ready .bd{background:var(--blue);}
+  .badge.published { color:var(--teal); border-color:rgba(69,196,176,.4);} .badge.published .bd{background:var(--teal);}
+  .badge.done { color:var(--green); border-color:rgba(102,189,111,.4);} .badge.done .bd{background:var(--green);}
+  .badge.warn,.badge.busy { color:var(--amber); border-color:rgba(227,161,74,.4);} .badge.warn .bd,.badge.busy .bd{background:var(--amber);}
+  .badge.error { color:var(--red); border-color:rgba(224,99,90,.4);} .badge.error .bd{background:var(--red);}
+  .badge.idle { color:var(--muted); }
+  .sdot { width:9px; height:9px; border-radius:50%; flex:none; }
+  .s-created{background:var(--muted);} .s-busy{background:var(--amber);} .s-ready{background:var(--blue);}
+  .s-published{background:var(--teal);} .s-done{background:var(--green);} .s-warn{background:var(--amber);} .s-error{background:var(--red);}
+
+  .spinner { width:16px; height:16px; border-radius:50%; border:2px solid var(--line); border-top-color:var(--amber); animation:spin .7s linear infinite; display:inline-block; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .state { text-align:center; padding:50px 20px; color:var(--muted); }
+  .hidden { display:none !important; }
+
+  .banner { position:fixed; left:12px; right:12px; bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 12px); z-index:80;
+    display:flex; align-items:center; gap:10px; background:rgba(40,18,16,.97);
+    border:1px solid rgba(224,99,90,.5); color:#f0a59e; border-radius:11px; padding:12px 14px; font-size:13px; }
+  .banner .x { color:var(--red); font-weight:700; margin-left:auto; }
+
+  .sect { margin:18px 0; }
+  .sect-h { font-size:10.5px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:var(--faint); margin-bottom:10px; display:flex; align-items:center; gap:9px; }
+  .sect-h .ln { flex:1; height:1px; background:var(--line-soft); }
+
+  .filt { display:flex; gap:7px; overflow-x:auto; padding:2px 0 10px; -webkit-overflow-scrolling:touch; }
+  .filt::-webkit-scrollbar { display:none; }
+  .chip { flex:none; font-size:12px; font-weight:600; padding:9px 13px; border-radius:8px; color:var(--muted); border:1px solid var(--line); background:var(--surface); }
+  .chip.active { background:var(--amber-dim); color:var(--amber); border-color:rgba(227,161,74,.4); }
+  .chip .n { font-family:var(--mono); font-size:10px; opacity:.8; margin-left:4px; }
+  .listbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+  .ritem { display:flex; align-items:center; gap:11px; padding:14px 12px; border-radius:11px; border:1px solid var(--line); background:var(--surface); margin-bottom:9px; }
+  .ritem .ri-main { min-width:0; flex:1; }
+  .ritem .ri-name { font-weight:600; font-size:14.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ritem .ri-sub { font-family:var(--mono); font-size:11.5px; color:var(--faint); margin-top:3px; }
+  .ritem .ri-id { font-family:var(--mono); font-size:11.5px; color:var(--faint); }
+
+  .d-head { display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+  .d-head .back { font-size:22px; color:var(--muted); background:none; border:none; padding:4px 8px; min-width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; }
+  .d-head .dh-main { min-width:0; flex:1; }
+  .d-head h1 { margin:0; font-size:18px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .act { background:var(--surface-2); border:1px solid var(--line); border-radius:13px; padding:15px; margin-bottom:16px; }
+  .act .ab-title { font-weight:600; font-size:15px; margin-bottom:3px; }
+  .act .ab-sub { font-size:12.5px; color:var(--muted); margin-bottom:12px; line-height:1.5; }
+  .act .ab-actions { display:flex; gap:9px; flex-wrap:wrap; }
+  .prog { display:flex; align-items:center; gap:10px; }
+  .prog .bar { flex:1; height:7px; border-radius:999px; background:var(--bg); border:1px solid var(--line); overflow:hidden; }
+  .prog .fill { height:100%; background:var(--amber); transition:width .3s; }
+  .prog .pct { font-family:var(--mono); font-size:12px; color:var(--muted); min-width:56px; text-align:right; }
+  .stat-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .stat { background:var(--surface); border:1px solid var(--line); border-radius:11px; padding:13px 14px; }
+  .stat .k { font-size:10.5px; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
+  .stat .v { font-family:var(--mono); font-size:19px; font-weight:700; } .stat .v.amber { color:var(--amber); }
+  .tool { display:flex; align-items:center; gap:12px; padding:14px; background:var(--surface); border:1px solid var(--line); border-radius:11px; margin-bottom:9px; width:100%; text-align:left; color:var(--text); }
+  .tool .ti { width:30px; height:30px; border-radius:8px; background:var(--surface-3); display:flex; align-items:center; justify-content:center; font-size:15px; flex:none; }
+  .tool .tt { font-weight:600; font-size:14px; } .tool .td { font-size:11.5px; color:var(--muted); margin-top:1px; }
+  .tool.on .ti { color:var(--green); }
+  .part { display:flex; align-items:center; gap:10px; padding:12px; background:var(--surface); border:1px solid var(--line-soft); border-radius:10px; margin-bottom:8px; }
+  .part .pseq { font-family:var(--mono); font-size:12px; color:var(--amber); flex:none; }
+  .part .pname { font-family:var(--mono); font-size:12.5px; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .part .perr { color:var(--red); font-size:11.5px; }
+  .part-actions { display:flex; gap:5px; flex:none; }
+  .part-actions .btn { min-width:44px; padding-left:0; padding-right:0; }
+  .ovf { position:fixed; right:14px; top:calc(var(--toph) + env(safe-area-inset-top)); z-index:30; background:var(--surface); border:1px solid var(--line); border-radius:10px; overflow:hidden; min-width:160px; }
+  .ovf button { min-height:48px; }
+  .ovf button { display:block; width:100%; text-align:left; padding:12px 14px; background:none; border:none; color:var(--text); font-size:13.5px; border-bottom:1px solid var(--line-soft); }
+  .ovf button:last-child { border-bottom:none; } .ovf button.danger { color:var(--red); }
+
+  .stale { display:flex; gap:9px; background:rgba(227,161,74,.1); border:1px solid rgba(227,161,74,.32); border-left:3px solid var(--amber); border-radius:9px; padding:10px 12px; margin-bottom:10px; font-size:12px; color:var(--amber); }
+  .wcard { display:flex; align-items:flex-start; gap:11px; padding:13px 12px; border:1px solid var(--line); border-radius:11px; background:var(--surface); margin-bottom:9px; }
+  .wcard.fail { border-color:rgba(224,99,90,.4); background:rgba(224,99,90,.05); }
+  .wcard .cb { width:20px; height:20px; accent-color:var(--amber); flex:none; margin-top:2px; }
+  .wcard .wmain { flex:1; min-width:0; }
+  .wcard .wnm { font-weight:600; font-size:14px; }
+  .wcard .wmeta { font-family:var(--mono); font-size:11.5px; color:var(--faint); margin-top:4px; }
+  .wcard .wmeta .range { color:var(--blue); }
+  .wcard .wnote { font-size:12px; color:#d8c08f; margin-top:7px; padding:5px 10px; background:rgba(227,161,74,.1); border-left:2px solid var(--amber); border-radius:0 5px 5px 0; }
+  .wcard.fail .wnote { color:#f0a59e; background:rgba(224,99,90,.12); border-left-color:var(--red); }
+  .reoutbar { position:fixed; left:12px; right:12px; bottom:calc(var(--navh) + 12px); z-index:35; display:flex; gap:10px; align-items:center; background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:11px 14px; }
+  .reoutbar .n { font-family:var(--mono); font-size:12px; color:var(--muted); } .reoutbar .n b { color:var(--amber); }
+
+  .seg-video { width:100%; background:#000; border:1px solid var(--line); border-radius:9px; aspect-ratio:16/9; object-fit:contain; margin-bottom:8px; }
+  .seg-vph { width:100%; aspect-ratio:16/9; background:#000; border:1px solid var(--line); border-radius:9px; display:flex; align-items:center; justify-content:center; color:var(--faint); font-size:12px; font-family:var(--mono); margin-bottom:8px; text-align:center; }
+  .seg-vbar { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+  .seg-vbar .vf { font-family:var(--mono); font-size:14px; color:var(--amber); font-weight:700; }
+  .seg-vbar .vmeta { font-family:var(--mono); font-size:11px; color:var(--faint); margin-left:auto; }
+  .seg-steps { display:flex; gap:7px; flex-wrap:wrap; margin-bottom:14px; }
+
+  .kpi-grid { display:grid; grid-template-columns:1fr 1fr; gap:11px; margin-bottom:18px; }
+  .kpi { background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:15px; }
+  .kpi .k { font-size:11px; text-transform:uppercase; color:var(--muted); margin-bottom:8px; display:flex; align-items:center; gap:7px; }
+  .kpi .k .kd { width:7px; height:7px; border-radius:50%; }
+  .kpi .v { font-family:var(--mono); font-size:26px; font-weight:700; }
+  .kpi .v small { font-size:12px; color:var(--faint); font-weight:500; margin-left:4px; }
+  .frow { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+  .frow .flabel { width:84px; flex:none; font-size:12px; color:var(--muted); display:flex; align-items:center; gap:6px; }
+  .frow .flabel .fd { width:8px; height:8px; border-radius:50%; }
+  .frow .ftrack { flex:1; height:22px; background:var(--bg); border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+  .frow .ffill { height:100%; border-radius:5px 0 0 5px; min-width:2px; }
+  .frow .fn { font-family:var(--mono); font-size:13px; width:26px; text-align:right; flex:none; }
+  .attn-item { display:flex; align-items:center; gap:11px; padding:13px; background:var(--surface); border:1px solid var(--line); border-radius:11px; margin-bottom:9px; }
+  .attn-item .ad { width:8px; height:8px; border-radius:50%; flex:none; }
+  .attn-item .anm { font-weight:600; font-size:14px; } .attn-item .asub { font-size:11.5px; color:var(--muted); margin-top:1px; }
+  .pcard { background:var(--surface); border:1px solid var(--line); border-radius:11px; padding:13px; margin-bottom:9px; }
+  .pcard .pc-top { display:flex; align-items:center; gap:9px; margin-bottom:9px; }
+  .pcard .pc-name { font-weight:600; font-size:14px; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pcard .pc-id { font-family:var(--mono); font-size:11px; color:var(--faint); }
+  .pcard .pc-foot { display:flex; align-items:center; gap:8px; }
+  .pcard .pc-meta { font-family:var(--mono); font-size:11px; color:var(--muted); margin-left:auto; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div><div class="title">Event Video Cutter</div><div class="sub">操作者控制台</div></div>
+  <div class="cloud" id="cloud"><span class="dot off"></span><span>雲端未設定</span></div>
+</header>
+
+<section class="scr on" id="scr-list"><div class="scr-body" id="listBody"></div></section>
+<section class="scr" id="scr-detail"><div class="scr-body" id="detailBody"></div></section>
+<section class="scr" id="scr-dash"><div class="scr-body" id="dashBody"></div></section>
+
+<nav class="nav">
+  <button id="nav-list" class="on" onclick="go('list')"><span class="ic">▤</span>專案</button>
+  <button id="nav-dash" onclick="go('dashboard')"><span class="ic">◦</span>總覽</button>
+  <button id="nav-create" onclick="openCreate()"><span class="ic">＋</span>建立</button>
+</nav>
+
+<div class="scrim" id="scrim" onclick="closeTopSheet()"></div>
+<!-- bottom sheets are injected here -->
+<div id="sheets"></div>
+
+<div id="banner" class="banner hidden"><span id="bannerMsg"></span><button class="x" onclick="clearBanner()">&times;</button></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+let cloudBaseUrl = "";
+let projects = null;            // null = loading
+let selId = null;
+let active = "all";
+let sortKey = "pipeline";
+let annoCache = {};             // pid -> {count, annotators, output_stale, segments}
+let segSel = new Set();
+let editingSeg = null;
+let lastAnnoFetch = 0;
+let lastProjSig = "";           // for render-on-change
+
+const PIPE_ORDER = { created:0, error:0, proxy_ready:1, publish_error:1, transcoding:2, publishing:2, processing:2, published:3, process_partial:4, process_error:4, done:5 };
+const STATUS = {
+  created:{label:"待轉檔",cls:"idle",grp:"created"}, transcoding:{label:"轉檔中",cls:"busy",grp:"busy"},
+  proxy_ready:{label:"proxy 就緒",cls:"ready",grp:"ready"}, error:{label:"轉檔失敗",cls:"error",grp:"error"},
+  publishing:{label:"上傳中",cls:"busy",grp:"busy"}, published:{label:"已開放標註",cls:"published",grp:"published"},
+  publish_error:{label:"上傳失敗",cls:"error",grp:"error"}, processing:{label:"輸出中",cls:"busy",grp:"busy"},
+  done:{label:"完成",cls:"done",grp:"done"}, process_partial:{label:"部分完成",cls:"warn",grp:"warn"},
+  process_error:{label:"輸出失敗",cls:"error",grp:"error"},
+};
+const FILTERS = [
+  { key:"all", label:"全部", match:()=>true },
+  { key:"todo", label:"待處理", match:s=>["created","error","proxy_ready","publish_error","process_partial","process_error"].includes(s) },
+  { key:"busy", label:"進行中", match:s=>["transcoding","publishing","processing"].includes(s) },
+  { key:"published", label:"標註中", match:s=>s==="published" },
+  { key:"done", label:"完成", match:s=>s==="done" },
+];
+
+const esc = s => String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const basename = p => String(p||"").split(/[\\/]/).pop() || p;
+function showBanner(m){ $("bannerMsg").textContent=m; $("banner").classList.remove("hidden"); }
+function clearBanner(){ $("banner").classList.add("hidden"); }
+async function api(path,opts){ const res=await fetch(path,opts); if(res.status===401){ location.href="/login"; throw new Error("session expired"); } if(!res.ok){ let d=""; try{ d=(await res.json()).detail||""; }catch(e){} throw new Error(`${res.status} ${d}`.trim()); } return res; }
+function badge(p){ const s=STATUS[p.status]||{label:p.status,cls:"idle"}; return `<span class="badge ${s.cls}"><span class="bd"></span>${esc(s.label)}</span>`; }
+function statusGrp(st){ return (STATUS[st]||{grp:"created"}).grp; }
+function curProject(){ return (projects||[]).find(p=>p.id===selId)||null; }
+function segLabel(s){ if(s.name_source==="rundown") return s.program_no?`${s.program_no}_${s.program_name}`:(s.program_name||""); return s.custom_name||""; }
+function sortProjects(list){
+  const arr=list.slice(); const segOf=p=>annoCache[p.id]?annoCache[p.id].count:0;
+  if(sortKey==="id_desc") arr.sort((a,b)=>b.id-a.id);
+  else if(sortKey==="id_asc") arr.sort((a,b)=>a.id-b.id);
+  else if(sortKey==="name") arr.sort((a,b)=>String(a.name||basename(a.source_file)).localeCompare(String(b.name||basename(b.source_file)),"zh-Hant"));
+  else if(sortKey==="segs") arr.sort((a,b)=>segOf(b)-segOf(a));
+  else arr.sort((a,b)=>(PIPE_ORDER[a.status]??9)-(PIPE_ORDER[b.status]??9)||b.id-a.id);
+  return arr;
+}
+async function loadConfig(){
+  let cfg={}; try{ cfg=await (await api("/api/config")).json(); }catch(e){}
+  cloudBaseUrl=cfg.cloud_base_url||"";
+  const el=$("cloud");
+  if(cloudBaseUrl){ let host=cloudBaseUrl; try{ host=new URL(cloudBaseUrl).host; }catch(e){} el.innerHTML=`<span class="dot ok"></span><span>${esc(host)}</span>`; }
+  else el.innerHTML=`<span class="dot off"></span><span>雲端未設定</span>`;
+}
+/* render layers are added in later tasks */
+
+const SORTS = [["pipeline","依工作流"],["id_desc","新增在前"],["id_asc","舊專案在前"],["name","名稱 A→Z"],["segs","標註最多"]];
+function setFilter(k){ active=k; renderList(); }
+function setSort(k){ sortKey=k; closeTopSheet(); renderList(); }
+function openSort(){
+  const rows = SORTS.map(([k,l])=>`<button class="btn block ${k===sortKey?'primary':''}" style="margin-bottom:9px" onclick="setSort('${k}')">${l}</button>`).join("");
+  openSheet("sortSheet","排序", rows);
+}
+function renderList(){
+  const host=$("listBody");
+  if(projects===null){ host.innerHTML='<div class="state"><span class="spinner"></span></div>'; return; }
+  const chips = FILTERS.map(f=>{ const n=(projects||[]).filter(p=>f.match(p.status)).length;
+    return `<button class="chip ${f.key===active?'active':''}" onclick="setFilter('${f.key}')">${f.label}<span class="n">${n}</span></button>`; }).join("");
+  const f=FILTERS.find(x=>x.key===active);
+  const items=sortProjects((projects||[]).filter(p=>f.match(p.status)));
+  const rows = items.length ? items.map(p=>{
+    let sub;
+    if(p.status==="transcoding") sub=`轉檔 ${p.progress||0}%`;
+    else if(p.status==="processing"){ const pp=p.process_progress; sub=pp&&pp.total?`輸出 ${pp.done}/${pp.total}`:"輸出中…"; }
+    else if(p.status==="publishing") sub="上傳中…";
+    else sub=`${(p.parts||[]).length} 片段`;
+    return `<div class="ritem" onclick="openProject(${p.id})">
+      <span class="sdot s-${statusGrp(p.status)}"></span>
+      <div class="ri-main"><div class="ri-name">${esc(p.name||basename(p.source_file))}</div><div class="ri-sub">${sub}</div></div>
+      <span class="ri-id">#${p.id}</span></div>`;
+  }).join("") : '<div class="state">此分類沒有專案</div>';
+  host.innerHTML = `<div class="filt">${chips}</div>
+    <div class="listbar"><button class="btn sm" onclick="openSort()">排序：${SORTS.find(s=>s[0]===sortKey)[1]} ▾</button></div>
+    ${rows}`;
+}
+
+function annotateLink(p){
+  if(!(cloudBaseUrl && p.annotate_id)) return "";
+  const url=cloudBaseUrl.replace(/\/$/,"")+"/?p="+p.annotate_id;
+  return `<a class="btn link sm" href="${esc(url)}" target="_blank" rel="noopener">標註連結 ↗</a>`;
+}
+function progBanner(t,s,fill,label){ return `<div class="act"><div class="ab-title">${t}</div><div class="ab-sub">${esc(s)}</div><div class="prog"><div class="bar"><div class="fill" style="width:${fill}%"></div></div><span class="pct">${label}</span></div></div>`; }
+function actBanner(p){
+  if(p.status==="transcoding") return progBanner("轉檔中…","ffmpeg 正在產生 proxy",p.progress||0,(p.progress||0)+"%");
+  if(p.status==="publishing") return progBanner("上傳中…","上傳 R2、註冊雲端標註",100,"上傳中…");
+  if(p.status==="processing"){ const pp=p.process_progress; let f=100,l="輸出中…"; if(pp&&pp.total){ f=Math.round(pp.done/pp.total*100); l=`${pp.done}/${pp.total} 段`; } return progBanner("批次輸出中…","DaVinci Resolve 正在逐段切段、調色、render",f,l); }
+  const map={
+    created:["準備轉檔","把原檔轉成 720p proxy(burn-in 影格號)。",`<button class="btn primary sm" onclick="act(${p.id},'transcode')">轉 proxy</button>`],
+    error:["轉檔失敗,可重試","請確認來源路徑與 ffmpeg 設定。",`<button class="btn primary sm" onclick="act(${p.id},'transcode')">重轉 proxy</button>`],
+    proxy_ready:["proxy 就緒,可開放標註","上傳 R2、註冊雲端,產生員工標註連結。",`<button class="btn primary sm" onclick="act(${p.id},'publish')">上傳並開放標註</button>`],
+    publish_error:["上傳失敗,可重試","請確認 R2 金鑰與雲端 URL。",`<button class="btn primary sm" onclick="act(${p.id},'publish')">重試上傳</button>`],
+    published:["已開放標註","員工正在標進出點,標註清單即時同步於下方。",`${annotateLink(p)}<button class="btn primary sm" onclick="processProject(${p.id})">批次輸出</button>`],
+    done:["輸出完成","全部段落已輸出成片。",`${annotateLink(p)}<button class="btn sm" onclick="showResults(${p.id})">看結果</button><button class="btn primary sm" onclick="processProject(${p.id})">重新輸出</button>`],
+    process_partial:["部分完成","有段落輸出失敗,可只重試失敗段。",`${annotateLink(p)}<button class="btn sm" onclick="showResults(${p.id})">看結果</button><button class="btn primary sm" onclick="act(${p.id},'process')">重試失敗段</button>`],
+    process_error:["輸出失敗,可重試","批次輸出未完成。",`${annotateLink(p)}<button class="btn primary sm" onclick="act(${p.id},'process')">重試</button>`],
+  };
+  // A published project with un-uploaded parts is invisible breakage: the cloud
+  // annotate page silently misses those parts, so promote the upload action.
+  if(p.status==="published" && hasUnpub(p)){
+    const anyLive=(p.parts||[]).some(pt=>pt.published);
+    map.published=["已開放標註,但有片段尚未上傳",
+      anyLive?"標註頁看不到尚未上傳的片段,請上傳釋出。":"標註頁目前是空的,員工無法標註,請先上傳片段。",
+      `${annotateLink(p)}<button class="btn primary sm" onclick="act(${p.id},'publish')">上傳新片段</button><button class="btn sm" onclick="processProject(${p.id})">批次輸出</button>`];
+  }
+  const errStrip=p.publish_error_detail?`<div class="stale">⚠ 上次上傳失敗:${esc(p.publish_error_detail)}(可重試上傳,詳見 server log)</div>`:"";
+  const [t,s,a]=map[p.status]||["-","",""];
+  return `${errStrip}<div class="act"><div class="ab-title">${t}</div><div class="ab-sub">${esc(s)}</div><div class="ab-actions">${a}</div></div>`;
+}
+// Parts sitting proxy_ready but never uploaded on a project that is already
+// live on the cloud: they exist locally yet are absent from the annotate page.
+function hasUnpub(p){
+  return ["published","done","process_partial","process_error"].includes(p.status)
+    && (p.parts||[]).some(pt=>pt.status==="proxy_ready"&&!pt.published);
+}
+function partsSection(p){
+  const parts=(p.parts||[]).slice().sort((a,b)=>a.seq-b.seq);
+  const rows=parts.map((pt,idx)=>{
+    let extra;
+    if(pt.status==="transcoding") extra=`<div class="prog" style="flex:none;width:120px"><div class="bar"><div class="fill" style="width:${pt.progress||0}%"></div></div><span class="pct">${pt.progress||0}%</span></div>`;
+    else if(pt.status==="error"&&pt.error) extra=`<span class="perr">${esc(pt.error)}</span>`;
+    else extra=badge(pt);
+    return `<div class="part"><span class="pseq">片段${idx+1}</span><span class="pname">${esc(basename(pt.source_file))}</span>${extra}
+      <div class="part-actions">
+        <button class="btn sm" ${idx===0?"disabled":""} onclick="reorderPart(${p.id},'${pt.part_id}',-1)">↑</button>
+        <button class="btn sm" ${idx===parts.length-1?"disabled":""} onclick="reorderPart(${p.id},'${pt.part_id}',1)">↓</button>
+        <button class="btn sm danger" onclick="delPart(${p.id},'${pt.part_id}')">✕</button>
+      </div></div>`;
+  }).join("");
+  let extraActions="";
+  if(["published","done","process_partial","process_error"].includes(p.status)){
+    if(parts.some(pt=>pt.status==="created"||pt.status==="error")) extraActions+=`<button class="btn sm" onclick="act(${p.id},'transcode')">轉新片段</button>`;
+    if(parts.some(pt=>pt.status==="proxy_ready"&&!pt.published)) extraActions+=`<button class="btn sm primary" onclick="act(${p.id},'publish')">上傳新片段</button>`;
+  }
+  return `<div class="sect"><div class="sect-h">片段 <span class="ln"></span>${extraActions}</div>${rows}
+    <div style="display:flex;gap:8px;margin-top:4px"><input id="addPart" placeholder="新片段原檔絕對路徑"><button class="btn sm" onclick="addPart(${p.id})">新增</button></div></div>`;
+}
+function renderDetail(){
+  const host=$("detailBody"); const p=curProject();
+  if(!p){ host.innerHTML='<div class="state">選擇專案</div>'; return; }
+  const segCount = annoCache[p.id]?annoCache[p.id].count:(["published","processing","done","process_partial"].includes(p.status)?"…":"-");
+  host.innerHTML=`
+    <div class="d-head">
+      <button class="back" onclick="history.back()">‹</button>
+      <div class="dh-main"><h1>${esc(p.name||basename(p.source_file))}</h1></div>
+      ${badge(p)}
+      <button class="back" onclick="toggleOvf(${p.id})">⋯</button>
+    </div>
+    ${actBanner(p)}
+    <div class="sect"><div class="sect-h">概況 <span class="ln"></span></div>
+      <div class="stat-grid">
+        <div class="stat"><div class="k">片段</div><div class="v">${(p.parts||[]).length}</div></div>
+        <div class="stat"><div class="k">已標片段</div><div class="v amber">${segCount}</div></div>
+        <div class="stat"><div class="k">Rundown</div><div class="v">${(p.rundown||[]).length||"-"}</div></div>
+        <div class="stat"><div class="k">Fade</div><div class="v">${p.fade_seconds!=null?p.fade_seconds+"s":"-"}</div></div>
+      </div></div>
+    <div class="sect"><div class="sect-h">設定 <span class="ln"></span></div>
+      <button class="tool" onclick="openRundown(${p.id})"><div class="ti">☷</div><div><div class="tt">Rundown</div><div class="td">${(p.rundown||[]).length} 筆節目清單</div></div></button>
+      <button class="tool ${p.audio&&p.audio.enabled?'on':''}" onclick="openAudio(${p.id})"><div class="ti">♪</div><div><div class="tt">音訊處理${p.audio&&p.audio.enabled?" · 已啟用":""}</div><div class="td">${p.audio&&p.audio.enabled?"−"+Math.abs(p.audio.target_lufs)+" LUFS 正規化":"僅淡入淡出"}</div></div></button>
+      <button class="tool" onclick="browseForProject(${p.id})"><div class="ti">▸</div><div><div class="tt">輸出夾</div><div class="td">${p.output_dir?esc(basename(p.output_dir)):"來源同層／輸出"}</div></div></button>
+    </div>
+    <div id="watchHost"></div>
+    ${partsSection(p)}
+    <div class="sect"><div class="sect-h">危險區 <span class="ln"></span></div>
+      <button class="btn danger block" onclick="delProject(${p.id})">✕ 刪除專案</button></div>`;
+  renderWatch();
+}
+function renderDashboard(){
+  const list=projects||[]; const cnt=st=>list.filter(p=>p.status===st).length;
+  const annotating=cnt("published");
+  const busy=list.filter(p=>["transcoding","publishing","processing"].includes(p.status)).length;
+  const doneN=cnt("done");
+  const needAttn=list.filter(p=>["created","error","proxy_ready","publish_error","process_partial","process_error"].includes(p.status)||hasUnpub(p)||p.publish_error_detail);
+  const FUN=[
+    {label:"待轉檔",color:"var(--muted)",n:list.filter(p=>["created","error"].includes(p.status)).length},
+    {label:"Proxy 就緒",color:"var(--blue)",n:list.filter(p=>["proxy_ready","publish_error"].includes(p.status)).length},
+    {label:"處理中",color:"var(--amber)",n:busy},
+    {label:"標註中",color:"var(--teal)",n:annotating},
+    {label:"完成",color:"var(--green)",n:doneN+list.filter(p=>p.status==="process_partial").length},
+  ];
+  const maxN=Math.max(1,...FUN.map(f=>f.n));
+  const attnReason=p=>({created:"待轉 proxy",error:"轉檔失敗",proxy_ready:"可上傳開放標註",publish_error:"上傳失敗",process_partial:"部分輸出失敗",process_error:"輸出失敗"}[p.status]
+    ||(p.publish_error_detail?"上傳失敗,可重試":hasUnpub(p)?"有片段尚未上傳釋出":p.status));
+  $("dashBody").innerHTML=`
+    <div class="kpi-grid">
+      <div class="kpi"><div class="k"><span class="kd" style="background:var(--amber)"></span>進行中</div><div class="v">${busy}<small>處理</small></div></div>
+      <div class="kpi"><div class="k"><span class="kd" style="background:var(--teal)"></span>標註中</div><div class="v">${annotating}</div></div>
+      <div class="kpi"><div class="k"><span class="kd" style="background:var(--red)"></span>待處理</div><div class="v">${needAttn.length}</div></div>
+      <div class="kpi"><div class="k"><span class="kd" style="background:var(--green)"></span>已完成</div><div class="v">${doneN}</div></div>
+    </div>
+    <div class="sect"><div class="sect-h">工作流分布 <span class="ln"></span></div>
+      ${FUN.map(f=>`<div class="frow"><div class="flabel"><span class="fd" style="background:${f.color}"></span>${f.label}</div><div class="ftrack"><div class="ffill" style="width:${Math.round(f.n/maxN*100)}%;background:${f.color}"></div></div><div class="fn">${f.n}</div></div>`).join("")}</div>
+    <div class="sect"><div class="sect-h">需要處理 <span class="ln"></span></div>
+      ${needAttn.length?needAttn.map(p=>`<div class="attn-item" onclick="openProject(${p.id})"><span class="ad" style="background:var(--${statusGrp(p.status)==='error'?'red':statusGrp(p.status)==='ready'?'blue':'amber'})"></span><div style="flex:1;min-width:0"><div class="anm">${esc(p.name||basename(p.source_file))}</div><div class="asub">#${p.id} · ${attnReason(p)}</div></div><span style="color:var(--faint)">→</span></div>`).join(""):'<div class="state">目前沒有需要處理的專案</div>'}</div>
+    <div class="sect"><div class="sect-h">全部專案 <span class="ln"></span><span style="font-family:var(--mono);font-size:11px;color:var(--faint)">${list.length}</span></div>
+      ${list.length?sortProjects(list).map(p=>pcard(p)).join(""):'<div class="state">還沒有專案</div>'}</div>
+    <div class="sect"><div class="sect-h">系統 <span class="ln"></span></div>
+      <div id="meRow" style="font-family:var(--mono);font-size:12px;color:var(--muted);margin-bottom:11px"></div>
+      <button class="btn block" onclick="forceDesktop()">切換桌機版</button>
+      <button class="btn block" style="margin-top:9px" onclick="logout()">登出</button></div>`;
+  loadMe();
+}
+function pcard(p){
+  let m;
+  if(p.status==="transcoding") m=`轉檔 ${p.progress||0}%`;
+  else if(p.status==="processing"){ const pp=p.process_progress; m=pp&&pp.total?`輸出 ${pp.done}/${pp.total}`:"輸出中…"; }
+  else { const segs=annoCache[p.id]?annoCache[p.id].count:null; m=`${(p.parts||[]).length} 片段${segs!=null?" · "+segs+" 段":""}`; }
+  return `<div class="pcard" onclick="openProject(${p.id})">
+    <div class="pc-top"><span class="sdot s-${statusGrp(p.status)}"></span><span class="pc-name">${esc(p.name||basename(p.source_file))}</span><span class="pc-id">#${p.id}</span></div>
+    <div class="pc-foot">${badge(p)}<span class="pc-meta">${m}</span></div></div>`;
+}
+async function loadMe(){
+  const row=$("meRow"); if(!row) return;
+  try { const me=await (await api("/api/me")).json(); row.textContent=me&&me.username?("登入身分："+me.username):"未啟用登入"; }
+  catch(e){ row.textContent=""; }
+}
+async function logout(){ try { await fetch("/api/logout",{method:"POST"}); } catch(e){} location.href="/login"; }
+function forceDesktop(){ try { localStorage.setItem("evc_force_desktop","1"); } catch(e){} location.replace("/"); }
+function toggleOvf(id){
+  if($("ovfMenu")){ closeOvf(); return; }
+  const bd=document.createElement("div"); bd.id="ovfBackdrop"; bd.style.cssText="position:fixed;inset:0;z-index:29"; bd.onclick=closeOvf;
+  const m=document.createElement("div"); m.className="ovf"; m.id="ovfMenu";
+  m.innerHTML=`<button onclick="closeOvf();renameProject(${id})">改名</button><button onclick="closeOvf();browseForProject(${id})">設輸出夾</button><button class="danger" onclick="closeOvf();delProject(${id})">刪除專案</button>`;
+  document.body.appendChild(bd); document.body.appendChild(m);
+}
+function closeOvf(){ const m=$("ovfMenu"); if(m) m.remove(); const b=$("ovfBackdrop"); if(b) b.remove(); }
+
+let screen = "list";           // list | detail | dashboard
+const sheetStack = [];         // ids of open sheets, top = last
+
+function setNav(){
+  $("nav-list").classList.toggle("on", screen==="list");
+  $("nav-dash").classList.toggle("on", screen==="dashboard");
+}
+function showScreen(){
+  closeOvf();
+  $("scr-list").classList.toggle("on", screen==="list");
+  $("scr-detail").classList.toggle("on", screen==="detail");
+  $("scr-dash").classList.toggle("on", screen==="dashboard");
+  // Leaving the detail screen: drop the body-level re-output bar and any
+  // segment selection so the fixed bar cannot linger over the list/dashboard.
+  if(screen!=="detail"){ segSel=new Set(); removeReoutBar(); }
+  setNav();
+}
+// go() is the user-facing navigation; pushes history so the back button works.
+function go(target, opts){
+  opts = opts || {};
+  if(target==="dashboard"){ screen="dashboard"; renderDashboard(); }
+  else if(target==="detail"){ screen="detail"; renderDetail(); }
+  else { screen="list"; renderList(); }
+  showScreen();
+  document.querySelector(".scr.on").scrollTop = 0;
+  if(!opts.fromPop) history.pushState({screen, selId}, "");
+}
+function openProject(id){ if(selId!==id){ selId=id; segSel=new Set(); annoCache={}; lastAnnoFetch=0; } go("detail"); maybeFetchAnno(true); }
+
+window.addEventListener("popstate", (e) => {
+  if(popSuppress>0){ popSuppress--; return; }    // our own programmatic sheet close - already torn down
+  // Device back button: its history entry was just popped. Close the top sheet if
+  // any is open, otherwise restore the screen from history state.
+  if(sheetStack.length){ teardownSheet(sheetStack[sheetStack.length-1]); return; }
+  closeOvf();
+  const st = e.state || {screen:"list"};
+  selId = st.selId ?? selId;
+  screen = st.screen || "list";
+  if(screen==="dashboard") renderDashboard(); else if(screen==="detail") renderDetail(); else renderList();
+  showScreen();
+});
+
+async function maybeFetchAnno(force){
+  const p=curProject();
+  if(!p||!["published","processing","done","process_partial","process_error"].includes(p.status)) return;
+  const now=Date.now(); if(!force && now-lastAnnoFetch<2500) return; lastAnnoFetch=now;
+  try { const d=await (await api(`/api/projects/${p.id}/annotations`)).json(); annoCache[p.id]=d; if(selId===p.id&&screen==="detail"&&!sheetStack.length) renderWatch(); } catch(e){}
+}
+function renderWatch(){
+  const host=$("watchHost"); if(!host) return; const p=curProject();
+  if(!p||!["published","processing","done","process_partial","process_error"].includes(p.status)){ host.innerHTML=""; removeReoutBar(); return; }
+  const d=annoCache[p.id];
+  if(!d){ host.innerHTML=`<div class="sect"><div class="sect-h">標註監看 <span class="ln"></span></div><div class="state"><span class="spinner"></span> 載入標註…</div></div>`; return; }
+  const segs=d.segments||[];
+  const stale=d.output_stale?`<div class="stale">⚠ 標註已修改,輸出結果可能過期,建議重新輸出選取的段。</div>`:"";
+  const procNote=p.status==="processing"?`<div class="stale" style="color:#d8c08f">⏳ 正在批次輸出…輸出期間仍可編輯,改動會在下一次輸出生效。</div>`:"";
+  const cards=segs.map(s=>{ const fail=/失敗|fail/i.test(s.note||"");
+    return `<div class="wcard ${fail?'fail':''}">
+      <input type="checkbox" class="cb" ${segSel.has(s.id)?"checked":""} onchange="toggleSeg('${esc(s.id)}',this.checked)">
+      <div class="wmain" onclick="editSeg('${esc(s.id)}')">
+        <div class="wnm">${esc(segLabel(s))}${s.category?` · ${esc(s.category)}`:""}</div>
+        <div class="wmeta"><span class="range">${s.in_frame}–${s.out_frame}</span>${s.annotator?" · "+esc(s.annotator):""}</div>
+        ${s.note?`<div class="wnote">${fail?"⚠ ":""}${esc(s.note)}</div>`:""}
+      </div></div>`; }).join("");
+  const annoLine=(d.annotators&&d.annotators.length)?`標註者：${d.annotators.map(esc).join("、")}`:"尚無標註者";
+  const selAll=segs.length?`<label style="display:flex;align-items:center;gap:9px;font-size:13px;color:var(--muted);margin-bottom:11px"><input type="checkbox" class="cb" ${segSel.size===segs.length?"checked":""} onchange="toggleSegAll(this.checked)"> 全選（已選 ${segSel.size} / ${segs.length}）</label>`:"";
+  host.innerHTML=`<div class="sect"><div class="sect-h">標註監看 <span class="ln"></span></div>${procNote}${stale}
+    <div style="font-size:12px;color:var(--faint);margin-bottom:10px">已標 <b style="color:var(--amber)">${d.count||segs.length}</b> 段 · ${annoLine}</div>
+    ${selAll}
+    ${segs.length?cards:'<div class="state">尚無標註片段</div>'}</div>`;
+  renderReoutBar();
+}
+function renderReoutBar(){
+  removeReoutBar();
+  if(!segSel.size) return;
+  const bar=document.createElement("div"); bar.className="reoutbar"; bar.id="reoutBar";
+  bar.innerHTML=`<span class="n">已選 <b>${segSel.size}</b> 段</span><button class="btn primary sm" style="margin-left:auto" onclick="reoutput()">重新輸出選取</button><button class="btn sm" onclick="segSel=new Set();renderWatch()">清除</button>`;
+  document.body.appendChild(bar);
+}
+function removeReoutBar(){ const b=$("reoutBar"); if(b) b.remove(); }
+function toggleSeg(id,on){ on?segSel.add(id):segSel.delete(id); renderWatch(); }
+function toggleSegAll(on){ const segs=(annoCache[selId]&&annoCache[selId].segments)||[]; segSel=new Set(on?segs.map(s=>s.id):[]); renderWatch(); }
+async function reoutput(){
+  if(!segSel.size||selId==null) return; const ids=[...segSel];
+  if(!(await uiConfirm(`重新輸出選取的 ${ids.length} 段？只會重渲這些片段,其餘輸出保留。`,"重新輸出"))) return;
+  try { await api(`/api/projects/${selId}/process`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({segment_ids:ids})}); segSel=new Set(); clearBanner(); await refresh(); }
+  catch(e){ showBanner("重新輸出失敗："+e.message); }
+}
+
+let popSuppress = 0;           // popstate events to swallow (from our own programmatic closes)
+function openSheet(id,title,bodyHtml,opts){
+  opts=opts||{};
+  const el=document.createElement("div"); el.className="sheet"; el.id=id;
+  el.innerHTML=`<div class="sheet-grab"></div><div class="sheet-head"><h3>${esc(title)}</h3><button class="x" onclick="closeSheet('${id}')">&times;</button></div><div class="sheet-body">${bodyHtml}</div>`;
+  $("sheets").appendChild(el);
+  $("scrim").classList.add("on");
+  requestAnimationFrame(()=>el.classList.add("on"));
+  sheetStack.push(id);
+  history.pushState({sheet:id}, "");
+  if(opts.onOpen) opts.onOpen();
+}
+// Tear down a sheet's DOM and stack entry without touching history.
+function teardownSheet(id){
+  const el=$(id); if(!el) return false;
+  el.classList.remove("on");
+  const idx=sheetStack.indexOf(id); if(idx>=0) sheetStack.splice(idx,1);
+  if(!sheetStack.length) $("scrim").classList.remove("on");
+  setTimeout(()=>{ if(el.parentNode) el.remove(); }, 220);
+  return true;
+}
+// Programmatic close (X button, save / confirm handlers - always the top sheet in
+// practice). Unwinds the one history entry openSheet pushed, suppressing the
+// popstate that history.back() fires so the sheet is not torn down twice.
+function closeSheet(id){
+  if(!teardownSheet(id)) return;
+  popSuppress++;
+  history.back();
+}
+// Scrim tap closes the top sheet via the same path as the X button.
+function closeTopSheet(){
+  const id=sheetStack[sheetStack.length-1]; if(!id) return;
+  closeSheet(id);
+}
+
+function openCreate(){
+  const body=`
+    <div class="field"><label>專案名稱 <span class="hint">選填,留空就以檔名為名</span></label><input id="cName" placeholder="例如 週年慶晚會"></div>
+    <div class="field"><label>原檔絕對路徑</label><textarea id="cSrc" rows="3" placeholder="D:\\media\\clip_part1.mp4"></textarea><span class="hint">一行一個;多段卡掉的影片可全貼,成為同專案片段。</span></div>
+    <div style="display:flex;gap:10px">
+      <div class="field" style="width:110px"><label>Fade(秒)</label><input id="cFade" type="number" value="1" step="0.5" min="0"></div>
+      <div class="field" style="flex:1"><label>輸出夾</label><input id="cOut" placeholder="留空＝來源同層"></div>
+    </div>
+    <button class="btn sm block" style="margin-bottom:15px" onclick="browseForCreate()">瀏覽資料夾</button>
+    <div class="field"><label>Rundown <span class="hint">選填</span></label><textarea id="cRundown" rows="3" placeholder="01,開場&#10;02,頒獎"></textarea><span class="hint">每行:序號,節目名。</span></div>
+    <div class="field"><label><input type="checkbox" id="cAudioOn" style="width:auto;margin-right:8px;vertical-align:middle">啟用音訊處理</label><span class="hint">壓縮動態 + 正規化到 −14 LUFS。</span></div>
+    <div style="display:flex;gap:10px">
+      <div class="field" style="flex:1"><label>LUFS</label><input id="cLufs" type="number" value="-14" step="1"></div>
+      <div class="field" style="flex:1"><label>門檻 dB</label><input id="cThresh" type="number" value="-18" step="1"></div>
+      <div class="field" style="flex:1"><label>比率</label><input id="cRatio" type="number" value="3" step="0.5" min="1"></div>
+    </div>
+    <button class="btn primary block" id="createBtn" onclick="createProject()" style="margin-top:6px">建立專案</button>`;
+  openSheet("createSheet","建立專案",body);
+}
+async function createProject(){
+  const sources=$("cSrc").value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  const fade=parseFloat($("cFade").value);
+  if(!sources.length){ showBanner("請至少輸入一個原檔絕對路徑"); return; }
+  const btn=$("createBtn"); btn.disabled=true; btn.innerHTML='<span class="spinner"></span> 建立中';
+  try {
+    const audio={ enabled:$("cAudioOn").checked, target_lufs:parseFloat($("cLufs").value), threshold_db:parseFloat($("cThresh").value), ratio:parseFloat($("cRatio").value) };
+    const name=$("cName").value.trim();
+    const res=await api("/api/projects",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sources,fade_seconds:isNaN(fade)?1:fade,rundown:$("cRundown").value,audio,output_dir:$("cOut").value,name:name||null})});
+    let newId=null; try{ newId=(await res.json()).id; }catch(e){}
+    if(name && newId!=null){ try{ await api(`/api/projects/${newId}/name`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({name})}); }catch(e){} }
+    if(newId!=null) selId=newId;
+    clearBanner(); closeSheet("createSheet");
+    await refresh(); if(newId!=null) openProject(newId);
+  } catch(e){ showBanner("建立失敗："+e.message); btn.disabled=false; btn.textContent="建立專案"; }
+}
+
+let fbEntries=[], fbPath="", fbOnChoose=null;
+function fbOpen(start,onChoose){ fbOnChoose=onChoose; openSheet("fbSheet","選擇資料夾",`<div id="fbPath" style="font-family:var(--mono);font-size:12px;color:var(--muted);word-break:break-all;margin-bottom:10px"></div><div id="fbList"></div><button class="btn primary block" id="fbChoose" style="margin-top:12px" onclick="fbChoose()">選擇此資料夾</button>`,{onOpen:()=>fbNavigate(start||"")}); }
+async function fbNavigate(path){
+  try { const d=await (await api("/api/list_dir?path="+encodeURIComponent(path||""))).json();
+    fbPath=d.path||""; $("fbPath").textContent=fbPath||"(選擇磁碟)"; fbEntries=[];
+    if(d.parent!=null) fbEntries.push({label:"..　上一層",path:d.parent});
+    (d.drives||[]).forEach(dr=>fbEntries.push({label:dr,path:dr}));
+    (d.dirs||[]).forEach(name=>fbEntries.push({label:name,path:fbPath.replace(/[\\/]+$/,"")+"\\"+name}));
+    $("fbList").innerHTML=fbEntries.length?fbEntries.map((e,i)=>`<button class="btn block" style="justify-content:flex-start;margin-bottom:7px" onclick="fbNav(${i})">${esc(e.label)}</button>`).join(""):'<div class="state">(沒有子資料夾)</div>';
+    const c=$("fbChoose"); if(c) c.disabled=!fbPath;
+  } catch(e){ showBanner("讀取資料夾失敗："+e.message); }
+}
+function fbNav(i){ fbNavigate(fbEntries[i].path); }
+function fbChoose(){ const p=fbPath, cb=fbOnChoose; closeSheet("fbSheet"); if(p&&cb) cb(p); }
+function browseForCreate(){ fbOpen($("cOut").value||"", p=>{ const o=$("cOut"); if(o) o.value=p; }); }
+async function browseForProject(id){ const p=(projects||[]).find(x=>x.id===id); fbOpen((p&&p.output_dir)||"", async(path)=>{ try{ await api(`/api/projects/${id}/output_dir`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({output_dir:path})}); clearBanner(); await refresh(); }catch(e){ showBanner("輸出夾設定失敗："+e.message); } }); }
+
+let segV=null;
+function editSeg(segId){
+  const d=annoCache[selId]; if(!d) return;
+  const s=(d.segments||[]).find(x=>x.id===segId); if(!s) return;
+  const p=curProject(); const rundown=(p&&p.rundown)||[];
+  editingSeg={projectId:selId, segId};
+  const rdOpts=rundown.length?rundown.map((r,i)=>`<option value="${i}">${r.no?esc(r.no)+"_":""}${esc(r.name)}</option>`).join(""):`<option value="">(此專案沒有 rundown)</option>`;
+  const body=`
+    <div class="seg-vbar"><span class="vf">影格 <span id="segVF">0</span></span><span class="vmeta" id="segVMeta"></span></div>
+    <div id="segVideoWrap"></div>
+    <div class="seg-steps">
+      <button class="btn sm" onclick="segStep(-1)">◀ -1f</button>
+      <button class="btn sm" onclick="segStep(1)">+1f ▶</button>
+      <button class="btn sm" onclick="segSeek('in')">跳進點</button>
+      <button class="btn sm" onclick="segSeek('out')">跳出點</button>
+      <button class="btn sm" onclick="segGrab('in')">設進點</button>
+      <button class="btn sm" onclick="segGrab('out')">設出點</button>
+    </div>
+    <div style="display:flex;gap:10px;margin-bottom:14px">
+      <div class="field" style="flex:1;margin:0"><label>進點(影格)</label><input id="segIn" type="number" step="1" min="0"></div>
+      <div class="field" style="flex:1;margin:0"><label>出點(影格)</label><input id="segOut" type="number" step="1" min="0"></div>
+    </div>
+    <div class="field"><label>命名來源</label><select id="segSrcSel" onchange="segSrcChange()"><option value="rundown">從 rundown 選</option><option value="custom">自訂</option></select></div>
+    <div class="field" id="segRdField"><label>節目(rundown)</label><select id="segRd">${rdOpts}</select></div>
+    <div class="field hidden" id="segCustomField"><label>自訂名稱</label><input id="segCustom" placeholder="片段名稱"></div>
+    <div class="field"><label>類型(選填)</label><input id="segCat" placeholder="例如 表演 / 致詞"></div>
+    <div class="field"><label>備註(選填)</label><input id="segNote" placeholder="補充說明"></div>
+    <button class="btn primary block" onclick="saveSeg()">儲存</button>`;
+  openSheet("segSheet",`編輯片段 · #${selId}`,body,{onOpen:()=>{
+    $("segIn").value=s.in_frame; $("segOut").value=s.out_frame; $("segCat").value=s.category||""; $("segNote").value=s.note||"";
+    if(s.name_source==="rundown"){
+      const idx=rundown.findIndex(r=>String(r.no||"")===String(s.program_no||"")&&r.name===s.program_name);
+      if(idx>=0){ $("segSrcSel").value="rundown"; $("segRd").value=String(idx); } else { $("segSrcSel").value="custom"; $("segCustom").value=segLabel(s); }
+    } else { $("segSrcSel").value="custom"; $("segCustom").value=s.custom_name||""; }
+    segSrcChange(); setupSegVideo(p,s);
+  }});
+}
+function segSrcChange(){ const c=$("segSrcSel").value==="custom"; $("segCustomField").classList.toggle("hidden",!c); $("segRdField").classList.toggle("hidden",c); }
+function setupSegVideo(p,s){
+  const parts=(p&&p.parts)||[]; const part=parts.find(pt=>pt.part_id===s.part_id);
+  const fps=(part&&part.fps)||(parts[0]&&parts[0].fps)||30; segV={fps,frame:s.in_frame};
+  $("segVMeta").textContent=`proxy · ${fps} fps`;
+  const wrap=$("segVideoWrap");
+  if(cloudBaseUrl&&p&&p.annotate_id&&s.part_id){
+    wrap.innerHTML=`<video id="segVideo" class="seg-video" preload="metadata" playsinline src="${esc(cloudBaseUrl.replace(/\/$/,""))}/api/proxy/${esc(p.annotate_id)}/${esc(s.part_id)}"></video>`;
+    const v=$("segVideo"); v.addEventListener("loadedmetadata",()=>{ v.currentTime=segV.frame/segV.fps; }); v.addEventListener("timeupdate",()=>{ segV.frame=Math.round(v.currentTime*segV.fps); $("segVF").textContent=segV.frame; });
+  } else {
+    wrap.innerHTML=`<div class="seg-vph">proxy 預覽<br>(雲端未設定或缺 part)<br><span style="color:var(--amber);font-weight:700">影格 <span id="segPhF">${segV.frame}</span></span></div>`;
+  }
+  $("segVF").textContent=segV.frame;
+}
+function segApplyFrame(){ $("segVF").textContent=segV.frame; const ph=$("segPhF"); if(ph)ph.textContent=segV.frame; const v=$("segVideo"); if(v&&segV) v.currentTime=segV.frame/segV.fps; }
+function segStep(d){ if(!segV) return; segV.frame=Math.max(0,segV.frame+d); segApplyFrame(); }
+function segSeek(which){ if(!segV) return; const f=parseInt($(which==="in"?"segIn":"segOut").value,10); if(Number.isInteger(f)){ segV.frame=f; segApplyFrame(); } }
+function segGrab(which){ if(!segV) return; $(which==="in"?"segIn":"segOut").value=segV.frame; }
+async function saveSeg(){
+  if(!editingSeg) return;
+  const inF=parseInt($("segIn").value,10), outF=parseInt($("segOut").value,10);
+  if(!Number.isInteger(inF)||!Number.isInteger(outF)){ showBanner("進點與出點必須是整數影格"); return; }
+  if(outF<=inF){ showBanner("出點必須大於進點"); return; }
+  const ns=$("segSrcSel").value;
+  const body={ in_frame:inF, out_frame:outF, name_source:ns, category:$("segCat").value.trim()||null, note:$("segNote").value.trim()||null };
+  if(ns==="rundown"){ const p=curProject(); const rundown=(p&&p.rundown)||[]; const r=rundown[Number($("segRd").value)]; if(!r){ showBanner("此專案沒有 rundown,請改用自訂名稱"); return; } body.program_no=r.no; body.program_name=r.name; }
+  else { const name=$("segCustom").value.trim(); if(!name){ showBanner("請輸入自訂名稱"); return; } body.custom_name=name; }
+  const {projectId,segId}=editingSeg;
+  try { await api(`/api/projects/${projectId}/segments/${segId}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}); clearBanner(); closeSheet("segSheet"); lastAnnoFetch=0; await maybeFetchAnno(true); }
+  catch(e){ showBanner("片段儲存失敗："+e.message); }
+}
+
+const actingIds=new Set();
+async function act(id,sub){
+  if(actingIds.has(id)) return;            // ignore double-taps while the action is in flight
+  actingIds.add(id);
+  try { await api(`/api/projects/${id}/${sub}`,{method:"POST"}); clearBanner(); await refresh(); }
+  catch(e){ showBanner("操作失敗："+e.message); }
+  finally { actingIds.delete(id); }
+}
+async function processProject(id){ if(!(await uiConfirm(`批次輸出 #${id}？將依標註切出全部段落並輸出成片,請先確認標註已完成。`,"開始輸出"))) return; await act(id,"process"); }
+async function showResults(id){
+  try { const rows=await (await api(`/api/projects/${id}/results`)).json();
+    const body=rows.length?rows.map(r=>`<div style="display:flex;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--line-soft)"><span class="badge ${r.ok?'done':'error'}"><span class="bd"></span>${r.ok?'OK':'FAIL'}</span><span style="font-weight:600;flex:1">${esc(r.name)}</span></div><div style="font-family:var(--mono);font-size:11px;color:var(--faint);word-break:break-all;padding-bottom:6px">${esc(r.ok?r.output:r.error)}</div>`).join(""):'<div class="state">尚無結果</div>';
+    openSheet("resSheet",`批次輸出結果 · #${id}`,body);
+  } catch(e){ showBanner("讀取結果失敗："+e.message); }
+}
+function renameProject(id){ const p=(projects||[]).find(x=>x.id===id);
+  openSheet("renameSheet","改名",`<div class="field"><label>專案名稱</label><input id="rnInput" value="${esc(p?.name||basename(p?.source_file))}"></div><button class="btn primary block" onclick="saveName(${id})">儲存</button>`,{onOpen:()=>{ $("rnInput").focus(); }});
+}
+async function saveName(id){ const name=($("rnInput").value||"").trim(); if(!name){ closeSheet("renameSheet"); return; }
+  try { await api(`/api/projects/${id}/name`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({name})}); clearBanner(); closeSheet("renameSheet"); await refresh(); } catch(e){ showBanner("改名失敗："+e.message); } }
+function openRundown(id){ const p=(projects||[]).find(x=>x.id===id);
+  openSheet("rdSheet",`編輯 rundown · #${id}`,`<p class="hint" style="margin:0 0 12px">每行一筆:序號,節目名。已發布的會同步雲端。留空則清空。</p><textarea id="rdText" rows="7"></textarea><button class="btn primary block" style="margin-top:12px" onclick="saveRundown(${id})">儲存</button>`,{onOpen:()=>{ $("rdText").value=((p&&p.rundown)||[]).map(r=>`${r.no},${r.name}`).join("\n"); }});
+}
+async function saveRundown(id){ try { await api(`/api/projects/${id}/rundown`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({rundown:$("rdText").value})}); clearBanner(); closeSheet("rdSheet"); await refresh(); } catch(e){ showBanner("rundown 儲存失敗："+e.message); } }
+function openAudio(id){ const p=(projects||[]).find(x=>x.id===id); const a=(p&&p.audio)||{enabled:false,target_lufs:-14,threshold_db:-18,ratio:3};
+  openSheet("auSheet",`音訊處理 · #${id}`,`<p class="hint" style="margin:0 0 12px">壓縮動態 + loudnorm 正規化到目標音量。關閉則只做淡入淡出。</p>
+    <div class="field"><label><input type="checkbox" id="auEnabled" style="width:auto;margin-right:8px;vertical-align:middle" ${a.enabled?"checked":""}>啟用音訊處理</label></div>
+    <div style="display:flex;gap:10px"><div class="field" style="flex:1"><label>LUFS</label><input id="auLufs" type="number" step="1" value="${a.target_lufs}"></div><div class="field" style="flex:1"><label>門檻 dB</label><input id="auThresh" type="number" step="1" value="${a.threshold_db}"></div><div class="field" style="flex:1"><label>比率</label><input id="auRatio" type="number" step="0.5" min="1" value="${a.ratio}"></div></div>
+    <button class="btn primary block" onclick="saveAudio(${id})">儲存</button>`);
+}
+async function saveAudio(id){ try { await api(`/api/projects/${id}/audio`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({enabled:$("auEnabled").checked,target_lufs:parseFloat($("auLufs").value),threshold_db:parseFloat($("auThresh").value),ratio:parseFloat($("auRatio").value)})}); clearBanner(); closeSheet("auSheet"); await refresh(); } catch(e){ showBanner("音訊設定儲存失敗："+e.message); } }
+async function delProject(id){ if(!(await uiConfirm(`刪除專案 #${id}？已發布的會一併刪除雲端標註與 proxy,無法復原。`,"刪除專案"))) return;
+  try { await api(`/api/projects/${id}`,{method:"DELETE"}); if(selId===id){ selId=null; go("list"); } clearBanner(); await refresh(); } catch(e){ showBanner("刪除失敗："+e.message); } }
+async function addPart(pid){ const inp=$("addPart"); const src=(inp?inp.value:"").trim(); if(!src){ showBanner("請輸入新片段的原檔絕對路徑"); return; }
+  try { await api(`/api/projects/${pid}/parts`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source_file:src})}); clearBanner(); await refresh(); } catch(e){ showBanner("新增片段失敗："+e.message); } }
+async function delPart(pid,partId){ if(!(await uiConfirm("刪除此片段？該片段在雲端的標註與 proxy 會一併刪除,無法復原。","刪除片段"))) return;
+  try { await api(`/api/projects/${pid}/parts/${partId}`,{method:"DELETE"}); clearBanner(); await refresh(); } catch(e){ showBanner("刪除片段失敗："+e.message); } }
+async function reorderPart(pid,partId,dir){ const p=(projects||[]).find(x=>x.id===pid); if(!p) return; const ids=(p.parts||[]).slice().sort((a,b)=>a.seq-b.seq).map(x=>x.part_id); const i=ids.indexOf(partId), j=i+dir; if(i<0||j<0||j>=ids.length) return; [ids[i],ids[j]]=[ids[j],ids[i]];
+  try { await api(`/api/projects/${pid}/parts`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({order:ids})}); clearBanner(); await refresh(); } catch(e){ showBanner("片段排序失敗："+e.message); } }
+
+let confirmResolve=null;
+function uiConfirm(msg,yesLabel){ return new Promise(res=>{ confirmResolve=res;
+  openSheet("confirmSheet","確認",`<p style="font-size:14px;line-height:1.7;margin:4px 0 16px">${esc(msg)}</p><div style="display:flex;gap:10px"><button class="btn block" onclick="resolveConfirm(false)">取消</button><button class="btn primary block" onclick="resolveConfirm(true)">${esc(yesLabel||"確定")}</button></div>`);
+}); }
+function resolveConfirm(v){ closeSheet("confirmSheet"); if(confirmResolve){ const r=confirmResolve; confirmResolve=null; r(v); } }
+
+function projSig(){ return JSON.stringify((projects||[]).map(p=>[p.id,p.status,p.progress,p.process_progress,(p.parts||[]).length,p.name,(p.rundown||[]).length,p.audio&&p.audio.enabled,p.output_dir])); }
+function rerenderCurrent(){
+  if(screen==="dashboard") renderDashboard();
+  else if(screen==="detail") renderDetail();
+  else renderList();
+}
+async function refresh(){
+  try {
+    const data=await (await api("/api/projects")).json();
+    projects=data;
+    if(selId!=null && !projects.some(p=>p.id===selId)){ selId=null; if(screen==="detail") go("list"); }
+    if(selId==null && projects.length && screen==="list") {/* keep list */}
+    const sig=projSig();
+    const ae=document.activeElement;
+    const typing=ae && (ae.tagName==="INPUT"||ae.tagName==="TEXTAREA"||ae.tagName==="SELECT");
+    // Skip DOM rebuild while a sheet is open or the user is typing - only refresh data cache.
+    if(!sheetStack.length && !typing && sig!==lastProjSig){ lastProjSig=sig; rerenderCurrent(); }
+    // else: a sheet is open or the user is typing - keep lastProjSig stale so any
+    // pending change re-renders once the sheet closes / focus is released.
+    maybeFetchAnno(false);
+  } catch(e){ if(projects===null){ projects=[]; renderList(); } showBanner("無法連線控制台後端："+e.message); }
+}
+
+// initial history state so the first back press is well-defined
+history.replaceState({screen:"list", selId:null}, "");
+loadConfig().then(refresh);
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

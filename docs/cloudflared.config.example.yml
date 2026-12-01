@@ -1,0 +1,13 @@
+# Cloudflare Tunnel config for the operator console.
+# Copy to %USERPROFILE%\.cloudflared\config.yml and fill in your tunnel UUID,
+# credentials path, and subdomain. See docs/remote-access.md for full steps.
+
+tunnel: REPLACE_WITH_TUNNEL_UUID
+credentials-file: C:\Users\REPLACE_USER\.cloudflared\REPLACE_WITH_TUNNEL_UUID.json
+
+ingress:
+  # Public hostname (must be a domain on your Cloudflare account) -> local console.
+  - hostname: console.example.com
+    service: http://localhost:8088
+  # Catch-all: anything else gets a 404 instead of reaching the machine.
+  - service: http_status:404

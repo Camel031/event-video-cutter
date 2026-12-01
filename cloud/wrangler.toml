@@ -1,0 +1,17 @@
+name = "event-video-cutter-annotate"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "event-video-cutter"
+database_id = "<your-d1-database-id>"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "event-video-cutter-proxy"

@@ -1,0 +1,36 @@
+# Secrets
+.env
+.env.*
+*.key
+wrangler.toml.local
+r2_secret.local.ps1
+console_secret.local.ps1
+*.local.ps1
+
+# Media (never version large video files)
+*.mp4
+*.mov
+*.mxf
+*.wav
+proxy/
+output/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Node
+node_modules/
+dist/
+
+# Databases
+*.sqlite
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

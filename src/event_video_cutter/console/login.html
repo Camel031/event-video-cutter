@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>登入 · Event Video Cutter 剪輯系統</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:#0b0d10; --surface:#14171c; --surface-2:#191d24; --line:#262c35;
+    --text:#e9edf3; --muted:#9aa4b3; --faint:#7a8593; --amber:#e3a14a; --red:#e0635a;
+    --ui:"Archivo","Noto Sans TC",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; }
+  body { font-family:var(--ui); color:var(--text);
+    background:radial-gradient(900px 500px at 80% -10%, rgba(227,161,74,0.08), transparent 60%), var(--bg);
+    min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; -webkit-font-smoothing:antialiased; }
+  .card { width:100%; max-width:380px; background:var(--surface); border:1px solid var(--line);
+    border-radius:14px; padding:30px 28px; box-shadow:0 20px 50px rgba(0,0,0,0.45); }
+  .brand { display:flex; align-items:center; gap:11px; margin-bottom:22px; }
+  .brand svg { width:26px; height:26px; color:var(--amber); }
+  .brand .title { font-weight:800; font-size:16px; letter-spacing:0.13em; text-transform:uppercase; }
+  .brand .subtitle { font-size:11px; color:var(--muted); letter-spacing:0.05em; margin-top:1px; }
+  .field { display:flex; flex-direction:column; gap:6px; margin-bottom:15px; }
+  .field label { font-size:11px; letter-spacing:0.08em; text-transform:uppercase; color:var(--muted); }
+  input { font-family:var(--mono); font-size:14px; color:var(--text); background:var(--bg);
+    border:1px solid var(--line); border-radius:8px; padding:11px 13px; outline:none; width:100%;
+    transition:border-color .15s, box-shadow .15s; }
+  input:focus { border-color:var(--amber); box-shadow:0 0 0 3px rgba(227,161,74,0.14); }
+  .btn { font-family:var(--ui); font-weight:700; font-size:14px; border-radius:8px; padding:11px 15px;
+    cursor:pointer; border:1px solid transparent; background:var(--amber); color:#1a1206; width:100%; margin-top:4px; }
+  .btn:hover { background:#efb05f; } .btn:active { transform:translateY(1px); }
+  .btn:disabled { opacity:.6; cursor:default; }
+  .err { display:none; margin-top:14px; font-size:13px; color:#f0a59e;
+    background:rgba(224,99,90,0.12); border:1px solid rgba(224,99,90,0.4); border-radius:8px; padding:9px 12px; }
+  .err.show { display:block; }
+</style>
+</head>
+<body>
+  <form class="card" id="form" autocomplete="on">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="12" cy="12" r="9"/><path d="M12 3 L12 12 L19.5 8.2 M12 12 L4.5 8.2 M12 12 L12 21 M12 12 L19.5 15.8 M12 12 L4.5 15.8"/>
+      </svg>
+      <div><div class="title">Event Video Cutter</div><div class="subtitle">操作者控制台 · 登入</div></div>
+    </div>
+    <div class="field"><label for="u">帳號</label><input id="u" name="username" autocomplete="username" autofocus></div>
+    <div class="field"><label for="p">密碼</label><input id="p" name="password" type="password" autocomplete="current-password"></div>
+    <button class="btn" id="btn" type="submit">登入</button>
+    <div class="err" id="err"></div>
+  </form>
+<script>
+const $ = (id) => document.getElementById(id);
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const username = $("u").value.trim(), password = $("p").value;
+  if(!username || !password){ showErr("請輸入帳號與密碼"); return; }
+  const btn = $("btn"); btn.disabled = true; btn.textContent = "登入中…";
+  try {
+    const res = await fetch("/api/login", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({ username, password }),
+    });
+    if(res.ok){ location.href = "/"; return; }
+    if(res.status === 429){ showErr("嘗試過多,請稍後再試"); }
+    else { showErr("帳號或密碼錯誤"); }
+  } catch(err){ showErr("無法連線控制台後端"); }
+  btn.disabled = false; btn.textContent = "登入";
+});
+function showErr(m){ const e = $("err"); e.textContent = m; e.classList.add("show"); }
+</script>
+</body>
+</html>
